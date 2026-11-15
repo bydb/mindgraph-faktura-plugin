@@ -17,7 +17,7 @@ Die Daten liegen im Vault unter `Rechnungen/` (Ordner einstellbar): `rechnungsda
 
 ## Voraussetzungen
 
-MindGraph Notes mit Plugin-API **0.2.3** (Arbeitsbereich-Tabs, `invoke`, `composeMail`). Ältere Versionen lehnen das Plugin bei der Installation ab.
+MindGraph Notes **1.3.9** oder neuer, also mit Plugin-API **0.2.3** (Arbeitsbereich-Tabs, `invoke`, `composeMail`). Ältere Versionen lehnen das Plugin bei der Installation ab.
 
 ## Entwicklung
 

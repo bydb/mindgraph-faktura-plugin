@@ -6,7 +6,7 @@
   "description": "Kunden, Leistungen, Angebote und Rechnungen als PDF im Vault. Versand über den Mail-Client von MindGraph.",
   "category": "business",
   "apiVersion": "^0.2.3",
-  "minAppVersion": "1.3.8",
+  "minAppVersion": "1.3.9",
   "repo": "https://github.com/bydb/mindgraph-faktura-plugin",
   "author": {
     "name": "Jochen Leeder",
