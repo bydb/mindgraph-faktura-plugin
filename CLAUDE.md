@@ -22,5 +22,5 @@ Externes, signiertes Plugin (ID `mindgraph-faktura`). Host-Vertrag: Plugin-API 0
 
 ## Offen
 - XRechnung (UBL/CII) für die öffentliche Hand; Datenmodell trägt Leitweg-ID, UN/ECE-Einheiten, Steuerkategorien S/E. Danach ZUGFeRD.
-- Zahlungserinnerungen, Logo im Briefkopf, Teilzahlungen.
+- Zahlungserinnerungen, Teilzahlungen.
 - Zwei Geräte über den Sync könnten dieselbe Nummer vergeben — Rechnungen nur auf einem Gerät schreiben, bis es eine Sperre gibt.
