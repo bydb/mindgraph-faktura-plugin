@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "mindgraph-faktura",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "label": "Faktura",
   "description": "Kunden, Leistungen, Angebote und Rechnungen als PDF im Vault. Versand über den Mail-Client von MindGraph.",
   "category": "business",
@@ -367,6 +367,80 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "mindgraph-faktura.setLogo",
+      "label": "Firmenlogo speichern",
+      "requiredCapabilities": [
+        "vault.read",
+        "vault.write"
+      ],
+      "isWrite": true,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "folder",
+          "base64"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "base64": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1400000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "mindgraph-faktura.removeLogo",
+      "label": "Firmenlogo entfernen",
+      "requiredCapabilities": [
+        "vault.read",
+        "vault.write"
+      ],
+      "isWrite": true,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "mindgraph-faktura.readLogo",
+      "label": "Firmenlogo lesen",
+      "requiredCapabilities": [
+        "vault.read"
+      ],
+      "isWrite": false,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         },
         "additionalProperties": false

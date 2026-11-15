@@ -32,7 +32,12 @@ function formatIban(iban?: string): string {
   return (iban ?? '').replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim()
 }
 
-export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | undefined, sellerIn: SellerSettings): string {
+const LOGO_DATA_URL = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+=*$/
+
+/** `logoDataUrl`: fertige data:-Adresse des Firmenlogos (Main liest die Datei, Vorschau holt sie dort ab).
+ *  Alles andere als ein base64-Bild wird verworfen — die Adresse landet in einem Attribut. */
+export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | undefined, sellerIn: SellerSettings, logoDataUrl?: string): string {
+  const logo = logoDataUrl && LOGO_DATA_URL.test(logoDataUrl) ? logoDataUrl : ''
   // Festgeschriebene Belege tragen ihre eigenen Kopien — die gelten, nicht die Stammdaten.
   const s = doc.seller ?? sellerIn
   const c = doc.customer ?? customerIn
@@ -105,6 +110,7 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
   .head { height: 45mm; padding-top: 15mm; display: flex; justify-content: flex-end; }
   .brand { text-align: right; font-size: 9pt; color: #444; }
   .brand .firm { font-size: 14pt; font-weight: 600; color: #1a1a1a; margin-bottom: 1mm; }
+  .brand .logo { display: block; margin-left: auto; max-width: 75mm; max-height: 22mm; object-fit: contain; }
   .addr-block { display: flex; justify-content: space-between; align-items: flex-start; height: 50mm; }
   .addr { width: 85mm; }
   .addr .sender { font-size: 7pt; color: #666; border-bottom: 0.3pt solid #999; padding-bottom: 0.8mm; margin-bottom: 2mm; white-space: nowrap; overflow: hidden; }
@@ -131,7 +137,10 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
   .footer { position: absolute; left: 25mm; right: 20mm; bottom: 10mm; display: flex; gap: 6mm; justify-content: space-between; font-size: 7pt; color: #666; border-top: 0.3pt solid #bbb; padding-top: 2mm; }
 </style></head>
 <body><div class="page">
-  <div class="head"><div class="brand"><div class="firm">${esc(s.companyName)}</div>${s.ownerName && s.ownerName !== s.companyName ? esc(s.ownerName) : ''}</div></div>
+  <div class="head"><div class="brand">${logo
+    // Mit Logo nur das Logo: Firmenname steht ohnehin in Absenderzeile und Fußzeile, und der Kopf hat nur 30 mm.
+    ? `<img class="logo" src="${logo}" alt="${esc(s.companyName)}">`
+    : `<div class="firm">${esc(s.companyName)}</div>${s.ownerName && s.ownerName !== s.companyName ? esc(s.ownerName) : ''}`}</div></div>
   <div class="addr-block">
     <div class="addr">
       <div class="sender">${esc(senderLine)}</div>

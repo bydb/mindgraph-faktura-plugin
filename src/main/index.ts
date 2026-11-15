@@ -8,7 +8,7 @@
 // Importiert NIE rohes fs/electron (der Build verbietet es): Vault und PDF laufen über den Host.
 
 import { definePluginMain } from '../host'
-import { type BusinessDoc, type Customer, type InvoiceData, type Product, type SellerSettings, pdfFileName, pdfRelPath } from '../model'
+import { type BusinessDoc, type Customer, type InvoiceData, type Product, type SellerSettings, LOGO_MAX_BYTES, detectLogoMime, isLogoFileName, logoFileName, pdfFileName, pdfRelPath } from '../model'
 import { renderDocumentHtml } from '../template'
 import * as store from '../store'
 
@@ -29,6 +29,13 @@ export function bytesToBase64(bytes: Uint8Array): string {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(bin)
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
 }
 
 export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
@@ -69,8 +76,26 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
       return next
     })
 
+  /** Logo als data:-Adresse, oder undefined. Fehlt die Datei oder ist sie kein Bild, gibt es kein Logo
+   *  statt eines Fehlers — ein Beleg soll nicht am Logo scheitern; die Firmendaten zeigen den Zustand. */
+  const readLogo = async (folder: string, file: string | undefined): Promise<string | undefined> => {
+    if (!isLogoFileName(file)) return undefined
+    const rel = `${folder}/${file}`
+    try {
+      if (!(await host.vault.exists(rel))) return undefined
+      const bytes = await host.vault.readBytes(rel)
+      const mime = detectLogoMime(bytes)
+      if (!mime || bytes.length > LOGO_MAX_BYTES) return undefined
+      return `data:${mime};base64,${bytesToBase64(bytes)}`
+    } catch (err) {
+      host.log(`Logo nicht lesbar: ${err instanceof Error ? err.message : String(err)}`)
+      return undefined
+    }
+  }
+
   const writePdf = async (folder: string, data: InvoiceData, doc: BusinessDoc): Promise<string> => {
-    const bytes = await host.pdf.htmlToPdf(renderDocumentHtml(doc, doc.customer, data.settings))
+    const logo = await readLogo(folder, (doc.seller ?? data.settings).logoFile)
+    const bytes = await host.pdf.htmlToPdf(renderDocumentHtml(doc, doc.customer, data.settings, logo))
     let rel = pdfRelPath(doc, doc.customer, folder)
     // Nie ein vorhandenes PDF überschreiben (z.B. von Hand angelegte Datei gleichen Namens).
     for (let n = 2; await host.vault.exists(rel); n++) rel = rel.replace(/( \(\d+\))?\.pdf$/, ` (${n}).pdf`)
@@ -85,7 +110,11 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
   }
 
   actions.register(A('load'), (p) => serial(() => load(safeFolder((p as { folder: string }).folder))))
-  actions.register(A('saveSettings'), (p) => mutate(p, d => store.saveSettings(d, (p as { settings: Partial<SellerSettings> }).settings)))
+  // Das Logo setzt nur setLogo/removeLogo — ein Formular mit älterem Stand soll es nicht zurückdrehen.
+  actions.register(A('saveSettings'), (p) => mutate(p, d => {
+    const { logoFile: _ignored, ...settings } = (p as { settings: Partial<SellerSettings> }).settings
+    return store.saveSettings(d, settings)
+  }))
   actions.register(A('upsertCustomer'), (p) => mutate(p, d => store.upsertCustomer(d, (p as { customer: Customer }).customer)))
   actions.register(A('deleteCustomer'), (p) => mutate(p, d => store.deleteCustomer(d, (p as { id: string }).id)))
   actions.register(A('upsertProduct'), (p) => mutate(p, d => store.upsertProduct(d, (p as { product: Product }).product)))
@@ -113,6 +142,27 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
     const data = await mutate(p, d => store.createInvoiceFromQuote(d, (p as { id: string }).id, newId))
     return { data, newId }
   })
+  actions.register(A('setLogo'), (p) => {
+    const { base64 } = p as { folder: string; base64: string }
+    return mutate(p, async d => {
+      const folder = safeFolder((p as { folder: string }).folder)
+      const bytes = base64ToBytes(base64)
+      if (bytes.length > LOGO_MAX_BYTES) throw new Error('Das Logo ist größer als 1 MB. Bitte eine kleinere Datei wählen.')
+      const mime = detectLogoMime(bytes)
+      if (!mime) throw new Error('Das Logo muss eine PNG-, JPEG-, WebP- oder SVG-Datei sein.')
+      const file = logoFileName(mime)
+      await host.vault.writeBytes(`${folder}/${file}`, bytes)
+      return store.saveSettings(d, { logoFile: file })
+    })
+  })
+  // Entfernt nur den Verweis; die Datei bleibt im Ordner (vorhandene PDFs sind davon unberührt).
+  actions.register(A('removeLogo'), (p) => mutate(p, d => store.saveSettings(d, { logoFile: undefined })))
+  actions.register(A('readLogo'), (p) =>
+    serial(async () => {
+      const folder = safeFolder((p as { folder: string }).folder)
+      const data = await load(folder)
+      return { dataUrl: (await readLogo(folder, data.settings.logoFile)) ?? null }
+    }))
   actions.register(A('readPdf'), (p) =>
     serial(async () => {
       const { folder, id } = p as { folder: string; id: string }

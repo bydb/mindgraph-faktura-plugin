@@ -15,6 +15,13 @@ export function useHost(): RendererHost {
   return h
 }
 
+/** Firmenlogo als data:-Adresse für die Vorschau; '' = kein Logo. Geladen in InvoicesView. */
+export const LogoContext = createContext<string>('')
+
+export function useLogo(): string {
+  return useContext(LogoContext)
+}
+
 export type Api = ReturnType<typeof makeApi>
 
 export const ApiContext = createContext<Api | null>(null)
@@ -43,6 +50,9 @@ export function makeApi(host: RendererHost) {
     setStatus: (folder: string, id: string, status: string) => call('setStatus', { folder, id, status }),
     cancel: (folder: string, id: string) => call('cancel', { folder, id }),
     fromQuote: (folder: string, id: string) => call<{ data: InvoiceData; newId: string }>('fromQuote', { folder, id }),
+    setLogo: (folder: string, base64: string) => call('setLogo', { folder, base64 }),
+    removeLogo: (folder: string) => call('removeLogo', { folder }),
+    readLogo: (folder: string) => call<{ dataUrl: string | null }>('readLogo', { folder }),
     readPdf: (folder: string, id: string) => call<{ base64: string; fileName: string }>('readPdf', { folder, id }),
   }
 }
@@ -72,6 +82,12 @@ export function writeFolder(folder: string): void {
 }
 
 // ─── Mail ────────────────────────────────────────────────────────────────────
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
 
 function base64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64)

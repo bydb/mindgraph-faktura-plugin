@@ -88,6 +88,8 @@ export interface SellerSettings {
   quoteClosing: string
   mailSubject: string
   mailBody: string
+  /** Dateiname des Firmenlogos im Ablageordner (z.B. „logo.png“); fehlt = kein Logo. */
+  logoFile?: string
 }
 
 export const DEFAULT_SETTINGS: SellerSettings = {
@@ -180,6 +182,35 @@ export const UNITS: Array<{ label: string; code: string }> = [
 
 export function unitCodeFor(label: string): string {
   return UNITS.find(u => u.label === label)?.code ?? 'C62'
+}
+
+// ─── Logo ─────────────────────────────────────────────────────────────────────
+
+/** Höchstgröße eines Logos. Es wird in jedes PDF eingebettet und soll dieses nicht aufblähen. */
+export const LOGO_MAX_BYTES = 1024 * 1024
+
+export type LogoMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml'
+
+const LOGO_EXT: Record<LogoMime, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' }
+
+/** Erkennt das Bildformat am Dateiinhalt, nicht an der Endung. Unbekanntes → null. */
+export function detectLogoMime(b: Uint8Array): LogoMime | null {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png'
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...b.subarray(8, 12)) === 'WEBP') return 'image/webp'
+  // SVG ist Text: BOM und Leerraum überspringen, dann <?xml …> oder <svg erwarten und ein <svg im Kopf.
+  const head = new TextDecoder().decode(b.subarray(0, 2048)).replace(/^\uFEFF/, '').trimStart()
+  if ((head.startsWith('<?xml') || head.startsWith('<svg') || head.startsWith('<!--')) && /<svg[\s>]/i.test(head)) return 'image/svg+xml'
+  return null
+}
+
+export function logoFileName(mime: LogoMime): string {
+  return `logo.${LOGO_EXT[mime]}`
+}
+
+/** Nur eigene Logodateinamen gelten — schützt vor Pfaden aus einer handbearbeiteten Datei. */
+export function isLogoFileName(name: string | undefined): name is string {
+  return !!name && /^logo\.(png|jpg|webp|svg)$/.test(name)
 }
 
 // ─── Rechnen ──────────────────────────────────────────────────────────────────

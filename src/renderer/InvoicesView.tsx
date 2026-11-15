@@ -5,7 +5,7 @@ import {
   type BusinessDoc, type DocKind, type InvoiceData,
   addDays, computeTotals, docLabel, formatDate, formatMoney, isOverdue, statusLabel, todayIso,
 } from '../model'
-import { newId, readFolder, useApi, writeFolder } from './api'
+import { LogoContext, newId, readFolder, useApi, writeFolder } from './api'
 import { DocEditor } from './DocEditor'
 import { CustomersPane, ProductsPane, SettingsPane } from './MasterData'
 
@@ -21,6 +21,8 @@ export default function InvoicesView(): React.ReactElement {
   const [openId, setOpenId] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [busy, setBusy] = useState(false)
+  const [logo, setLogo] = useState('')
+  const [logoRev, setLogoRev] = useState(0)
 
   const reload = useCallback(async () => {
     try {
@@ -32,6 +34,15 @@ export default function InvoicesView(): React.ReactElement {
   }, [api, folder])
 
   useEffect(() => { setData(null); setOpenId(null); void reload() }, [reload])
+
+  // Logo für die Vorschau. Neu laden bei anderem Ordner, anderem Dateinamen oder nach Austausch (logoRev).
+  const logoFile = data?.settings.logoFile
+  useEffect(() => {
+    let alive = true
+    if (!logoFile) { setLogo(''); return }
+    api.readLogo(folder).then(r => { if (alive) setLogo(r.dataUrl ?? '') }, () => { if (alive) setLogo('') })
+    return () => { alive = false }
+  }, [api, folder, logoFile, logoRev])
 
   /** Jede Änderung liefert den neuen Gesamtstand zurück. */
   const run = useCallback(async (fn: () => Promise<InvoiceData>): Promise<boolean> => {
@@ -74,6 +85,7 @@ export default function InvoicesView(): React.ReactElement {
   const openDoc = data?.docs.find(d => d.id === openId) ?? null
 
   return (
+    <LogoContext.Provider value={logo}>
     <div className="inv-root">
       <header className="inv-header">
         <div className="inv-title">
@@ -122,9 +134,10 @@ export default function InvoicesView(): React.ReactElement {
       ) : section === 'products' ? (
         <ProductsPane data={data} folder={folder} busy={busy} run={run} />
       ) : (
-        <SettingsPane data={data} folder={folder} busy={busy} run={run} onFolderChange={f => { writeFolder(f); setFolder(f) }} />
+        <SettingsPane data={data} folder={folder} busy={busy} run={run} logo={logo} onLogoChanged={() => setLogoRev(r => r + 1)} onFolderChange={f => { writeFolder(f); setFolder(f) }} />
       )}
     </div>
+    </LogoContext.Provider>
   )
 }
 

@@ -10,7 +10,7 @@ import {
   statusLabel, unitCodeFor, validateForIssue,
 } from '../model'
 import { renderDocumentHtml } from '../template'
-import { describeDoc, openMailWithPdf, useApi, useHost } from './api'
+import { describeDoc, openMailWithPdf, useApi, useHost, useLogo } from './api'
 
 interface Props {
   doc: BusinessDoc
@@ -305,7 +305,8 @@ function ItemRow({ item, showTax, onChange, onRemove, onUp, onDown }: {
 function Preview({ doc, data }: { doc: BusinessDoc; data: InvoiceData }): React.ReactElement {
   const [open, setOpen] = useState(false)
   const customer = doc.customer ?? data.customers.find(c => c.id === doc.customerId)
-  const html = useMemo(() => (open ? renderDocumentHtml(doc, customer, data.settings) : ''), [open, doc, customer, data.settings])
+  const logo = useLogo()
+  const html = useMemo(() => (open ? renderDocumentHtml(doc, customer, data.settings, logo) : ''), [open, doc, customer, data.settings, logo])
   return (
     <section className="inv-card">
       <button className="inv-link" onClick={() => setOpen(o => !o)}>{open ? 'Vorschau ausblenden' : 'Vorschau anzeigen'}</button>
@@ -322,6 +323,9 @@ function IssuedView({ doc, data, folder, busy, run, setError, onOpen, onClose }:
   const host = useHost()
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [mailBusy, setMailBusy] = useState(false)
+  // Festgeschriebene Belege zeigen das Logo nur, wenn es beim Ausstellen schon gesetzt war (Kopie der Firmendaten).
+  const currentLogo = useLogo()
+  const logo = (doc.seller ?? data.settings).logoFile ? currentLogo : ''
   const related = data.docs.filter(d => d.refersToId === doc.id || d.id === doc.refersToId)
 
   const sendMail = async (): Promise<void> => {
@@ -405,7 +409,7 @@ function IssuedView({ doc, data, folder, busy, run, setError, onOpen, onClose }:
         {doc.paidAt ? ` · bezahlt am ${new Date(doc.paidAt).toLocaleDateString('de-DE')}` : ''}
         {doc.pdfPath ? ` · ${doc.pdfPath}` : ''}
       </p>
-      <iframe className="inv-preview tall" sandbox="" srcDoc={renderDocumentHtml(doc, doc.customer, data.settings)} title="Beleg" />
+      <iframe className="inv-preview tall" sandbox="" srcDoc={renderDocumentHtml(doc, doc.customer, data.settings, logo)} title="Beleg" />
     </div>
   )
 }

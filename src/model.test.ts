@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   type BusinessDoc, type Customer, type LineItem, DEFAULT_SETTINGS,
   addDays, buildCancellation, buildInvoiceFromQuote, computeTotals, fillPlaceholders, formatMoney,
+  detectLogoMime, isLogoFileName, logoFileName,
   nextCustomerNumber, nextNumber, parseMoney, parseQuantity, pdfRelPath, validateForIssue,
 } from './model'
 import { renderDocumentHtml } from './template'
@@ -168,5 +169,43 @@ describe('HTML-Vorlage', () => {
     const html = renderDocumentHtml(doc({ customer: { ...customer, name: 'Alter Name' } }), { ...customer, name: 'Neuer Name' }, seller)
     expect(html).toContain('Alter Name')
     expect(html).not.toContain('Neuer Name')
+  })
+})
+
+describe('Firmenlogo', () => {
+  const bytes = (...b: number[]): Uint8Array => new Uint8Array(b)
+  const text = (t: string): Uint8Array => new TextEncoder().encode(t)
+
+  it('erkennt das Format am Inhalt', () => {
+    expect(detectLogoMime(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe('image/png')
+    expect(detectLogoMime(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg')
+    expect(detectLogoMime(text('RIFF\0\0\0\0WEBPVP8 '))).toBe('image/webp')
+    expect(detectLogoMime(text('\uFEFF  <?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBe('image/svg+xml')
+    expect(detectLogoMime(text('<svg viewBox="0 0 1 1"/>'))).toBe('image/svg+xml')
+  })
+
+  it('lehnt andere Dateien ab, auch mit passender Endung', () => {
+    expect(detectLogoMime(text('%PDF-1.7'))).toBeNull()
+    expect(detectLogoMime(text('<html><body>kein Bild</body></html>'))).toBeNull()
+    expect(detectLogoMime(bytes())).toBeNull()
+  })
+
+  it('kennt nur eigene Logodateinamen', () => {
+    expect(logoFileName('image/jpeg')).toBe('logo.jpg')
+    expect(isLogoFileName('logo.svg')).toBe(true)
+    expect(isLogoFileName('../geheim.png')).toBe(false)
+    expect(isLogoFileName('Rechnungen/logo.png')).toBe(false)
+    expect(isLogoFileName(undefined)).toBe(false)
+  })
+
+  it('bindet nur ein echtes base64-Bild in die Vorlage ein', () => {
+    const ok = 'data:image/png;base64,iVBORw0KGgo='
+    const withLogo = renderDocumentHtml(doc(), customer, seller, ok)
+    expect(withLogo).toContain(`<img class="logo" src="${ok}"`)
+    expect(withLogo).not.toContain('<div class="firm">')
+    expect(renderDocumentHtml(doc(), customer, seller)).not.toContain('class="logo"')
+    for (const bad of ['data:image/png;base64,abc" onerror="x', 'https://example.org/logo.png', 'data:text/html;base64,PGI+', 'javascript:alert(1)']) {
+      expect(renderDocumentHtml(doc(), customer, seller, bad)).not.toContain('class="logo"')
+    }
   })
 })

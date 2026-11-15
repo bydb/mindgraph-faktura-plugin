@@ -177,3 +177,17 @@
   .inv-body { padding: 16px; }
   .inv-row { flex-direction: column; gap: 0; }
 }
+
+/* Firmenlogo */
+.inv-logo-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.inv-logo-box {
+  width: 240px; height: 80px; display: flex; align-items: center; justify-content: center; padding: 8px;
+  border: 1px dashed var(--border-color); border-radius: var(--radius-md);
+  /* Weiß wie auf dem Papier, damit dunkle Logos auch im dunklen Thema sichtbar sind. */
+  background: #fff; box-sizing: border-box;
+}
+.inv-logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.inv-logo-box .inv-muted { color: #777; font-size: 12px; text-align: center; }
+.inv-logo-actions { display: flex; gap: 8px; }
+.inv-btn.disabled { opacity: 0.5; cursor: default; pointer-events: none; }
+.inv-error-inline { color: var(--color-danger); margin: 4px 0 0; }

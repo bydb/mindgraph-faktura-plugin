@@ -3,9 +3,9 @@
 import React, { useState } from 'react'
 import {
   type Customer, type CustomerType, type InvoiceData, type Product, type SellerSettings,
-  UNITS, formatMoney, parseMoney, unitCodeFor,
+  LOGO_MAX_BYTES, UNITS, detectLogoMime, formatMoney, parseMoney, unitCodeFor,
 } from '../model'
-import { newId, useApi } from './api'
+import { bytesToBase64, newId, useApi } from './api'
 
 interface PaneProps {
   data: InvoiceData
@@ -202,11 +202,26 @@ export function ProductsPane({ data, folder, busy, run }: PaneProps): React.Reac
 
 // ─── Firmendaten ─────────────────────────────────────────────────────────────
 
-export function SettingsPane({ data, folder, busy, run, onFolderChange }: PaneProps & { onFolderChange: (f: string) => void }): React.ReactElement {
+export function SettingsPane({ data, folder, busy, run, logo, onLogoChanged, onFolderChange }: PaneProps & {
+  logo: string
+  onLogoChanged: () => void
+  onFolderChange: (f: string) => void
+}): React.ReactElement {
   const api = useApi()
   const [s, setS] = useState<SellerSettings>(data.settings)
   const [folderText, setFolderText] = useState(folder)
-  const dirty = JSON.stringify(s) !== JSON.stringify(data.settings)
+  // Das Logo wird sofort gespeichert und gehört nicht zum Formular.
+  const withoutLogo = (x: SellerSettings): Omit<SellerSettings, 'logoFile'> => { const { logoFile: _l, ...rest } = x; return rest }
+  const dirty = JSON.stringify(withoutLogo(s)) !== JSON.stringify(withoutLogo(data.settings))
+  const [logoError, setLogoError] = useState<string | null>(null)
+  const pickLogo = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    setLogoError(null)
+    if (file.size > LOGO_MAX_BYTES) { setLogoError('Das Logo ist größer als 1 MB. Bitte eine kleinere Datei wählen.'); return }
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (!detectLogoMime(bytes)) { setLogoError('Bitte eine PNG-, JPEG-, WebP- oder SVG-Datei wählen.'); return }
+    if (await run(() => api.setLogo(folder, bytesToBase64(bytes)))) onLogoChanged()
+  }
   const set = (p: Partial<SellerSettings>): void => setS({ ...s, ...p })
   const text = (key: keyof SellerSettings, label: string, hint?: string, type = 'text'): React.ReactElement => (
     <Field label={label} hint={hint}><input type={type} value={String(s[key] ?? '')} onChange={e => set({ [key]: e.target.value } as Partial<SellerSettings>)} /></Field>
@@ -265,6 +280,27 @@ export function SettingsPane({ data, folder, busy, run, onFolderChange }: PanePr
           {area('mailBody', 'Mail: Text', '{anrede} {art_akk} {nummer} {datum} {betrag} {absender}', 6)}
         </section>
       </div>
+
+      <section className="inv-card inv-form">
+        <h3>Logo</h3>
+        <div className="inv-logo-row">
+          <div className="inv-logo-box">
+            {logo ? <img src={logo} alt="Firmenlogo" /> : <span className="inv-muted">{data.settings.logoFile ? 'Logodatei fehlt oder ist nicht lesbar' : 'Kein Logo'}</span>}
+          </div>
+          <div className="inv-logo-actions">
+            <label className={`inv-btn${busy ? ' disabled' : ''}`}>
+              {data.settings.logoFile ? 'Logo ersetzen …' : 'Logo wählen …'}
+              <input type="file" hidden disabled={busy} accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void pickLogo(f) }} />
+            </label>
+            {data.settings.logoFile && (
+              <button className="inv-btn" disabled={busy} onClick={() => void run(() => api.removeLogo(folder)).then(ok => ok && onLogoChanged())}>Entfernen</button>
+            )}
+          </div>
+        </div>
+        <p className="inv-muted">Erscheint oben rechts auf neuen Angeboten und Rechnungen. PNG, JPEG, WebP oder SVG, höchstens 1 MB; am besten ein breites Logo mit transparentem Hintergrund. Bereits ausgestellte PDFs bleiben unverändert.</p>
+        {logoError && <p className="inv-error-inline" role="alert">{logoError}</p>}
+      </section>
 
       <section className="inv-card inv-form">
         <h3>Ablage</h3>
