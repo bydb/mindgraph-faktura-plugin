@@ -6,6 +6,7 @@ import {
   LOGO_MAX_BYTES, UNITS, detectLogoMime, formatMoney, parseMoney, unitCodeFor,
 } from '../model'
 import { bytesToBase64, newId, useApi } from './api'
+import { CompanyLookup } from './CompanyLookup'
 
 interface PaneProps {
   data: InvoiceData
@@ -26,7 +27,9 @@ const emptyCustomer = (): Customer => ({ id: newId(), number: '', type: 'company
 
 export function CustomersPane({ data, folder, busy, run }: PaneProps): React.ReactElement {
   const api = useApi()
-  const [edit, setEdit] = useState<Customer | null>(null)
+  const [edit, setEditState] = useState<Customer | null>(null)
+  const [lookupNote, setLookupNote] = useState<string | null>(null)
+  const setEdit = (c: Customer | null): void => { setEditState(c); if (!c) setLookupNote(null) }
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const list = data.customers
@@ -34,7 +37,7 @@ export function CustomersPane({ data, folder, busy, run }: PaneProps): React.Rea
     .sort((a, b) => a.name.localeCompare(b.name, 'de'))
 
   if (edit) {
-    const set = (p: Partial<Customer>): void => setEdit({ ...edit, ...p })
+    const set = (p: Partial<Customer>): void => setEditState({ ...edit, ...p })
     const isNew = !data.customers.some(c => c.id === edit.id)
     const used = data.docs.some(d => d.customerId === edit.id)
     return (
@@ -46,6 +49,10 @@ export function CustomersPane({ data, folder, busy, run }: PaneProps): React.Rea
               <button key={t} className={edit.type === t ? 'active' : ''} onClick={() => set({ type: t })}>{TYPE_LABEL[t]}</button>
             ))}
           </div>
+          {edit.type !== 'person' && (
+            <CompanyLookup current={edit} onApply={(patch, note) => { set(patch); setLookupNote(note) }} />
+          )}
+          {lookupNote && <p className="inv-lookup-applied" role="status">{lookupNote}</p>}
           <Field label={edit.type === 'person' ? 'Name' : 'Firma / Behörde / Schule'}><input value={edit.name} onChange={e => set({ name: e.target.value })} autoFocus /></Field>
           <Field label="Ansprechpartner" hint="optional, erscheint als „z. Hd.“ und in der Anrede"><input value={edit.contactPerson ?? ''} onChange={e => set({ contactPerson: e.target.value || undefined })} /></Field>
           <Field label="Straße und Hausnummer"><input value={edit.street} onChange={e => set({ street: e.target.value })} /></Field>
@@ -54,7 +61,10 @@ export function CustomersPane({ data, folder, busy, run }: PaneProps): React.Rea
             <Field label="Ort"><input value={edit.city} onChange={e => set({ city: e.target.value })} /></Field>
             <Field label="Land"><input value={edit.country} maxLength={2} onChange={e => set({ country: e.target.value.toUpperCase() })} /></Field>
           </div>
-          <Field label="E-Mail für Rechnungen"><input type="email" value={edit.email ?? ''} onChange={e => set({ email: e.target.value || undefined })} /></Field>
+          <div className="inv-row">
+            <Field label="E-Mail für Rechnungen"><input type="email" value={edit.email ?? ''} onChange={e => set({ email: e.target.value || undefined })} /></Field>
+            <Field label="Telefon" hint="optional"><input value={edit.phone ?? ''} onChange={e => set({ phone: e.target.value || undefined })} /></Field>
+          </div>
           {edit.type !== 'person' && (
             <Field label="USt-IdNr." hint="optional"><input value={edit.vatId ?? ''} onChange={e => set({ vatId: e.target.value || undefined })} /></Field>
           )}

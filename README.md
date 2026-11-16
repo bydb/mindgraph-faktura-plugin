@@ -5,19 +5,20 @@ Kunden, Leistungen, Angebote und Rechnungen direkt in MindGraph Notes. Rechnunge
 ## Was das Plugin kann
 
 - **Kunden**: Firma, Privatperson oder öffentliche Hand, mit Ansprechpartner, Rechnungs-Mail, USt-IdNr. und Leitweg-ID
+- **Kundendaten suchen**: Name eingeben, die Anschrift kommt aus OpenStreetMap; oder Impressum, Signatur oder Briefkopf einfügen, die lokale KI trägt Name, Anschrift, Mail, Telefon und USt-IdNr. ein. Übernommen wird nur, was in der Quelle steht. Gespeichert wird erst nach Prüfung
 - **Leistungen**: z. B. Beratung je Stunde oder Schulung je Tag, mit 19 %, 7 % oder steuerfrei samt Hinweistext
 - **Angebote → Rechnungen**: fortlaufende Nummern je Jahr (`RE-2026-0001`, `AN-2026-0001`), Rechnung aus Angebot per Klick
 - **Festschreiben**: Pflichtangaben nach § 14 UStG werden vorher geprüft; danach ist der Beleg gesperrt. Korrektur nur per Stornorechnung
 - **PDF** nach DIN 5008 (Fensterkuvert), Kleinunternehmer-Hinweis nach § 19 UStG
 - **Übersicht**: offene und überfällige Rechnungen, Jahresumsatz, Status bezahlt
 
-Die Daten liegen im Vault unter `Rechnungen/` (Ordner einstellbar): `rechnungsdaten.json`, PDFs nach Jahr, Angebote unter `Angebote/`. Nichts verlässt den Rechner außer der Mail, die Sie selbst senden.
+Die Daten liegen im Vault unter `Rechnungen/` (Ordner einstellbar): `rechnungsdaten.json`, PDFs nach Jahr, Angebote unter `Angebote/`. Nichts verlässt den Rechner außer der Mail, die Sie selbst senden, und dem Suchbegriff einer Firmensuche (an den in MindGraph eingerichteten Suchanbieter und an OpenStreetMap; gefundene Seiten ruft MindGraph ab). Das Auslesen eingefügter Texte läuft über das lokale Modell der App; Cloud-Modelle sind dafür gesperrt.
 
 > Keine Steuerberatung. Bitte die steuerlichen Angaben (Pflichtangaben, Steuerbefreiungen, E-Rechnungspflicht) mit Ihrer Steuerberatung abgleichen.
 
 ## Voraussetzungen
 
-MindGraph Notes **1.3.9** oder neuer, also mit Plugin-API **0.2.3** (Arbeitsbereich-Tabs, `invoke`, `composeMail`). Ältere Versionen lehnen das Plugin bei der Installation ab.
+MindGraph Notes **1.4.1** oder neuer, also mit Plugin-API **0.2.4** (Arbeitsbereich-Tabs, `invoke`, `composeMail`, Websuche für Plugins). Ältere Versionen lehnen das Plugin bei der Installation ab. Für die Firmensuche im Netz muss in MindGraph das Modul Webrecherche eingeschaltet und ein Suchanbieter eingerichtet sein; ohne sie sucht das Plugin nur bei OpenStreetMap.
 
 ## Entwicklung
 

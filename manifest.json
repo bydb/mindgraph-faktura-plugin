@@ -1,12 +1,12 @@
 {
   "manifestVersion": 2,
   "id": "mindgraph-faktura",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "label": "Faktura",
-  "description": "Kunden, Leistungen, Angebote und Rechnungen als PDF im Vault. Versand über den Mail-Client von MindGraph.",
+  "description": "Kunden, Leistungen, Angebote und Rechnungen als PDF im Vault. Kundenanschriften per Websuche (Impressum) oder aus eingefügtem Text. Versand über den Mail-Client von MindGraph.",
   "category": "business",
-  "apiVersion": "^0.2.3",
-  "minAppVersion": "1.3.9",
+  "apiVersion": "^0.2.4",
+  "minAppVersion": "1.4.1",
   "repo": "https://github.com/bydb/mindgraph-faktura-plugin",
   "author": {
     "name": "Jochen Leeder",
@@ -24,8 +24,16 @@
   "capabilities": [
     "vault.read",
     "vault.write",
-    "pdf.render"
+    "pdf.render",
+    "http.fetch",
+    "llm.generate",
+    "web.search"
   ],
+  "http": {
+    "allowedHosts": [
+      "nominatim.openstreetmap.org"
+    ]
+  },
   "actions": [
     {
       "id": "mindgraph-faktura.load",
@@ -473,6 +481,52 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "id": "mindgraph-faktura.searchCompany",
+      "label": "Firma suchen (Websuche + OpenStreetMap)",
+      "requiredCapabilities": [
+        "http.fetch",
+        "llm.generate",
+        "web.search"
+      ],
+      "isWrite": false,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "mindgraph-faktura.extractCompany",
+      "label": "Anschrift aus Text auslesen",
+      "requiredCapabilities": [
+        "llm.generate"
+      ],
+      "isWrite": false,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ],
   "ui": {
@@ -486,6 +540,6 @@
   },
   "privacy": {
     "containsPersonalData": true,
-    "localOnly": true
+    "localOnly": false
   }
 }

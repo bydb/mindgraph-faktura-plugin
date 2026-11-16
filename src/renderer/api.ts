@@ -3,6 +3,7 @@
 
 import { createContext, useContext } from 'react'
 import type { RendererHost } from '../host'
+import type { CompanyCandidate, CompanyFields } from '../companyLookup'
 import { type BusinessDoc, type Customer, type InvoiceData, type Product, type SellerSettings, DEFAULT_FOLDER, docLabel, fillPlaceholders } from '../model'
 
 export const PLUGIN_ID = 'mindgraph-faktura'
@@ -54,6 +55,10 @@ export function makeApi(host: RendererHost) {
     removeLogo: (folder: string) => call('removeLogo', { folder }),
     readLogo: (folder: string) => call<{ dataUrl: string | null }>('readLogo', { folder }),
     readPdf: (folder: string, id: string) => call<{ base64: string; fileName: string }>('readPdf', { folder, id }),
+    searchCompany: (query: string) =>
+      call<{ candidates: CompanyCandidate[]; usedQuery: string | null; tried: string[]; aiNote: string | null; webNote: string | null }>('searchCompany', { query }),
+    extractCompany: (text: string) =>
+      call<{ fields: CompanyFields; source: Partial<Record<keyof CompanyFields, 'ki' | 'muster'>>; aiNote: string | null }>('extractCompany', { text }),
   }
 }
 

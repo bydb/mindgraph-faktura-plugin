@@ -191,3 +191,29 @@
 .inv-logo-actions { display: flex; gap: 8px; }
 .inv-btn.disabled { opacity: 0.5; cursor: default; pointer-events: none; }
 .inv-error-inline { color: var(--color-danger); margin: 4px 0 0; }
+
+/* Kundendaten suchen (OpenStreetMap / Text einfügen) */
+.inv-lookup-closed { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.inv-lookup {
+  border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--bg-primary); padding: 10px 12px; margin-bottom: 14px;
+}
+.inv-lookup-head { display: flex; align-items: center; gap: 8px; }
+.inv-lookup-head .inv-segment { margin-bottom: 8px; }
+.inv-lookup-row { display: flex; gap: 8px; }
+.inv-lookup-row .inv-btn { flex: none; }
+.inv-lookup p.inv-muted { font-size: 12px; margin: 6px 0 0; }
+.inv-lookup-hits { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.inv-lookup-hits li {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-secondary);
+}
+.inv-lookup-hit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inv-lookup-hit span { font-size: 12px; overflow-wrap: anywhere; }
+.inv-lookup-applied {
+  margin: 0 0 12px; padding: 8px 10px; font-size: 12px; border-radius: var(--radius-sm);
+  background: var(--accent-subtle); color: var(--text-primary);
+}
+.inv-lookup-source { font-size: 11px; color: var(--text-muted); }
+.inv-lookup-source a { color: var(--accent-color); text-decoration: none; }
+.inv-lookup-source a:hover { text-decoration: underline; }

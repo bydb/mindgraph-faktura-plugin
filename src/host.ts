@@ -17,6 +17,19 @@ export interface MainHost {
   pdf: {
     htmlToPdf(fullHtml: string): Promise<Uint8Array>
   }
+  /** Nur gegen manifest.http.allowedHosts (Capability `http.fetch`). */
+  http: {
+    fetch(url: string, init?: RequestInit): Promise<Response>
+  }
+  /** Lokales Ollama-Modell der App; Cloud-Modelle nur mit allowCloud (Capability `llm.generate`). */
+  llm: {
+    generate(prompt: string, opts?: { allowCloud?: boolean; temperature?: number; maxTokens?: number }): Promise<string>
+  }
+  /** Websuche der App (Capability `web.search`, API ≥0.2.4). Fehlt bei älteren Apps. */
+  web?: {
+    search(query: string): Promise<Array<{ title: string; url: string; snippet: string }>>
+    fetchPage(url: string, opts?: { maxChars?: number }): Promise<{ finalUrl: string; title: string; text: string; truncated: boolean }>
+  }
   log(...args: unknown[]): void
 }
 

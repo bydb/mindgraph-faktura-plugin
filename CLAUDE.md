@@ -1,6 +1,6 @@
 # Faktura — Rechnungs-Plugin für MindGraph Notes
 
-Externes, signiertes Plugin (ID `mindgraph-faktura`). Host-Vertrag: Plugin-API 0.2.3 von `bydb/mindgraph-notes` (`app/packages/plugin-api`), hier als schmale Kopie in `src/host.ts`. Host-Seite dokumentiert in `mindgraph-notes/.claude/rules/plugin-workspace-tabs.md`.
+Externes, signiertes Plugin (ID `mindgraph-faktura`). Host-Vertrag: Plugin-API 0.2.4 von `bydb/mindgraph-notes` (`app/packages/plugin-api`), hier als schmale Kopie in `src/host.ts`. Host-Seite dokumentiert in `mindgraph-notes/.claude/rules/plugin-workspace-tabs.md`.
 
 ## Aufbau
 - `src/model.ts` (Rechnen, Nummern, Pflichtangaben, Platzhalter) und `src/store.ts` (Zustandsübergänge) sind rein und getestet. `src/template.ts` erzeugt das HTML für PDF und Vorschau, jede Eingabe läuft durch `esc()`.
@@ -8,6 +8,7 @@ Externes, signiertes Plugin (ID `mindgraph-faktura`). Host-Vertrag: Plugin-API 0
 - `src/renderer/` ist eigenes React in einer eigenen Root (Single-File-ESM). Kein Zugriff auf App-Interna: Aktionen über `host.invoke`, Mail über `host.composeMail`, PDF öffnen über `host.openLink`.
 - Ablage: `<Ordner>/rechnungsdaten.json`, PDFs `<Ordner>/JJJJ/`, Angebote `<Ordner>/Angebote/JJJJ/`. Ordner je Rechner in `localStorage` (`mindgraph-faktura:folder`), Standard `Rechnungen`.
 - Belegdatei über `host.vault.writeBytes`, nicht `vault.write`: nur der Binärweg legt den Ordner an, sichert die Vorfassung unter `.mindgraph/backups` und schreibt über eine Zwischendatei. `vault.write` scheiterte beim ersten Speichern mit ENOENT.
+- **Kundendaten suchen** (`src/companyLookup.ts`, rein und getestet; Actions `searchCompany`/`extractCompany`, schreiben nichts): Zuerst die Websuche der App (`host.web`, API 0.2.4): „<Name> Impressum“, höchstens drei Seiten (`pickPages`: Impressum zuerst, eine je Website, ohne soziale Netzwerke), Ausschnitt um die Anschrift, KI-Auslese gegen die Seite geprüft, Treffer nur bei ≥ 50 % Suchwörtern in Name/Titel/Adresse, mit Quellen-Link. Ergänzend OpenStreetMap (Nominatim, einziger Host in `http.allowedHosts`, höchstens 1 Anfrage/s über die Warteschlange in `main/index.ts`, beschreibender User-Agent ohne Personendaten). Die KI schlägt bei null Treffern nur andere Suchbegriffe vor, sie liefert nie selbst eine Anschrift. Beim eingefügten Text bleibt jedes KI-Feld nur, wenn es wörtlich im Text steht (`groundFields`); feste Muster füllen Lücken und laufen auch ohne Modell. `llm.generate` ohne `allowCloud` — Kundendaten nie an Cloud-Modelle. Grenze: Viele Medienzentren und kleine Firmen fehlen in OSM (zwei Kreismedienzentren geprüft am 16.11.2026: kein Eintrag) — dafür der Weg „Text einfügen“. Mit OSM-Daten kommt die Pflicht zur Quellenangabe (ODbL), steht unter der Trefferliste.
 
 ## Regeln, die nicht aufweichen
 - **Festgeschrieben bleibt festgeschrieben (GoBD).** Nur Entwürfe sind änderbar oder löschbar; `saveDraft` wirft bei gestellten Belegen und entfernt Nummer, Kopien und Status aus jedem eingehenden Entwurf. Korrektur nur per Stornorechnung (eigene Nummer im selben Kreis, negative Mengen, `refersToId`).

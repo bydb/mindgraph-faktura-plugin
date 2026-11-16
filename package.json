@@ -1,6 +1,6 @@
 {
   "name": "mindgraph-faktura-plugin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Faktura: Kunden, Leistungen, Angebote und Rechnungen als signiertes MindGraph-Plugin",
   "type": "module",

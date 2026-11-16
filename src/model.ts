@@ -22,6 +22,7 @@ export interface Customer {
   city: string
   country: string
   email?: string
+  phone?: string
   vatId?: string
   /** Leitweg-ID der öffentlichen Hand (XRechnung). */
   leitwegId?: string

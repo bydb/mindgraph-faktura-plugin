@@ -11,6 +11,20 @@ import { definePluginMain } from '../host'
 import { type BusinessDoc, type Customer, type InvoiceData, type Product, type SellerSettings, LOGO_MAX_BYTES, detectLogoMime, isLogoFileName, logoFileName, pdfFileName, pdfRelPath } from '../model'
 import { renderDocumentHtml } from '../template'
 import * as store from '../store'
+import {
+  type CompanyCandidate, type CompanyFields, EXTRACT_MAX_CHARS, LOOKUP_USER_AGENT, NOMINATIM_MIN_INTERVAL_MS,
+  buildExtractPrompt, buildNominatimUrl, buildQueryPrompt, excerptForAddress, extractByPattern, groundFields, isComplete,
+  mergeExtraction, parseExtraction, parseNominatim, parseQuerySuggestions, pickPages, queryOverlap, queryVariants, rankCandidates,
+} from '../companyLookup'
+
+/** KI-Fehler in einem Satz, den man im Formular versteht. */
+function aiProblem(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err)
+  if (/Kein Ollama-Modell/i.test(msg)) return 'Keine KI verfügbar: In MindGraph ist kein Modell ausgewählt (Einstellungen → KI).'
+  if (/Cloud-Modell/i.test(msg)) return 'Keine KI verfügbar: Das gewählte Modell läuft in der Cloud. Kundendaten gehen nur an ein lokales Modell.'
+  if (/fetch failed|ECONNREFUSED|Ollama Fehler/i.test(msg)) return 'Keine KI verfügbar: Ollama antwortet nicht.'
+  return `KI nicht verfügbar: ${msg}`
+}
 
 export const PLUGIN_ID = 'mindgraph-faktura'
 export const DATA_FILE = 'rechnungsdaten.json'
@@ -172,4 +186,116 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
       const bytes = await host.vault.readBytes(doc.pdfPath)
       return { base64: bytesToBase64(bytes), fileName: pdfFileName(doc, doc.customer) }
     }))
+
+  // ─── Firmensuche ───────────────────────────────────────────────────────────
+  // Schreibt nichts: Das Formular zeigt die Treffer, der Nutzer prüft und speichert selbst.
+
+  // Nominatim erlaubt eine Anfrage pro Sekunde; alle Suchen laufen nacheinander mit Abstand.
+  let osmQueue: Promise<unknown> = Promise.resolve()
+  let lastOsmAt = 0
+  const osmSearch = (query: string): Promise<CompanyCandidate[]> => {
+    const run = osmQueue.then(async () => {
+      const wait = lastOsmAt + NOMINATIM_MIN_INTERVAL_MS - Date.now()
+      if (wait > 0) await new Promise(r => setTimeout(r, wait))
+      lastOsmAt = Date.now()
+      const res = await host.http.fetch(buildNominatimUrl(query), {
+        headers: { 'User-Agent': LOOKUP_USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(12_000),
+      })
+      if (res.status === 429) throw new Error('OpenStreetMap bittet um eine Pause. Bitte in einer Minute erneut suchen.')
+      if (!res.ok) throw new Error(`OpenStreetMap antwortet nicht (Status ${res.status}).`)
+      return parseNominatim(await res.json())
+    })
+    osmQueue = run.catch(() => undefined)
+    return run
+  }
+
+  /** Liest Anschrift aus Text: KI (gegen den Text geprüft) zuerst, feste Muster füllen Lücken. */
+  const readAddress = async (text: string, wanted?: string): Promise<{ fields: CompanyFields; source: ReturnType<typeof mergeExtraction>['source']; aiNote: string | null }> => {
+    let ai: CompanyFields = {}
+    let aiNote: string | null = null
+    try {
+      ai = groundFields(parseExtraction(await host.llm.generate(buildExtractPrompt(text, wanted), { temperature: 0, maxTokens: 400 })), text)
+    } catch (err) {
+      aiNote = aiProblem(err)
+    }
+    return { ...mergeExtraction(ai, extractByPattern(text)), aiNote }
+  }
+
+  /**
+   * Websuche der App (API ≥0.2.4): „<Name> Impressum“ suchen, bis zu drei Seiten lesen, Anschrift
+   * auslesen. Jedes Feld steht wörtlich auf der gelesenen Seite; der Treffer nennt die Seite.
+   */
+  const webLookup = async (query: string): Promise<{ candidates: CompanyCandidate[]; note: string | null; aiNote: string | null }> => {
+    if (!host.web) return { candidates: [], note: 'Diese MindGraph-Version bietet Plugins keine Websuche an — gesucht wird nur bei OpenStreetMap.', aiNote: null }
+    let hits
+    try {
+      hits = await host.web.search(`${query} Impressum`)
+    } catch (err) {
+      return { candidates: [], note: err instanceof Error ? err.message : String(err), aiNote: null }
+    }
+    const candidates: CompanyCandidate[] = []
+    let aiNote: string | null = null
+    for (const url of pickPages(query, hits)) {
+      try {
+        const page = await host.web.fetchPage(url, { maxChars: 20_000 })
+        const text = excerptForAddress(page.text)
+        const r = await readAddress(text, query)
+        aiNote = aiNote ?? r.aiNote
+        const f = r.fields
+        if (!f.street && !f.zip) continue
+        if (queryOverlap(query, `${f.name ?? ''} ${page.title} ${page.finalUrl}`) < 0.5) continue
+        candidates.push({
+          ...f,
+          name: f.name || page.title,
+          label: [f.street, [f.zip, f.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+          origin: 'web',
+          sourceUrl: page.finalUrl,
+        })
+        if (isComplete(f)) break
+      } catch (err) {
+        host.log(`Seite nicht lesbar (${url}): ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    return { candidates, note: null, aiNote }
+  }
+
+  actions.register(A('searchCompany'), async (p) => {
+    const query = String((p as { query: string }).query ?? '').trim().slice(0, 200)
+    if (query.length < 2) throw new Error('Bitte einen Namen eingeben.')
+    const web = await webLookup(query)
+    const tried: string[] = []
+    // OSM ergänzt immer: findet die Websuche nichts oder ist sie aus, bleibt OSM die Quelle.
+    let osm: CompanyCandidate[] = []
+    let usedQuery: string | null = null
+    for (const q of queryVariants(query)) {
+      tried.push(q)
+      osm = rankCandidates(query, await osmSearch(q).catch(() => []))
+      if (osm.length) { usedQuery = q; break }
+    }
+    const base = { webNote: web.note, aiNote: web.aiNote }
+    if (web.candidates.length || osm.length) {
+      return { ...base, candidates: [...web.candidates, ...osm.map(c => ({ ...c, origin: 'osm' as const }))], usedQuery, tried }
+    }
+    // Nichts gefunden: Die KI schlägt andere Suchbegriffe vor. Die Daten kommen weiter nur aus OSM.
+    let suggestions: string[] = []
+    let aiNote: string | null = null
+    try {
+      suggestions = parseQuerySuggestions(await host.llm.generate(buildQueryPrompt(query), { temperature: 0.2, maxTokens: 200 }), tried)
+    } catch (err) {
+      aiNote = aiProblem(err)
+    }
+    for (const q of suggestions) {
+      tried.push(q)
+      const found = rankCandidates(query, await osmSearch(q))
+      if (found.length) return { ...base, aiNote: null, candidates: found.map(c => ({ ...c, origin: 'osm' as const })), usedQuery: q, tried }
+    }
+    return { ...base, aiNote: aiNote ?? base.aiNote, candidates: [], usedQuery: null, tried }
+  })
+
+  actions.register(A('extractCompany'), async (p) => {
+    const text = String((p as { text: string }).text ?? '').slice(0, EXTRACT_MAX_CHARS)
+    if (!text.trim()) throw new Error('Bitte zuerst einen Text einfügen.')
+    return readAddress(text)
+  })
 })
