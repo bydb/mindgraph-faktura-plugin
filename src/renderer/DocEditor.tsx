@@ -5,8 +5,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  type BusinessDoc, type InvoiceData, type LineItem, type Product,
-  UNITS, computeTotals, docLabel, formatMoney, formatQuantity, isEditable, lineNet, parseMoney, parseQuantity,
+  type BusinessDoc, type DocReference, type InvoiceData, type LineItem, type Product,
+  UNITS, addressLines, computeTotals, docLabel, formatMoney, formatQuantity, isEditable, lineNet, parseMoney, parseQuantity,
   statusLabel, unitCodeFor, validateForIssue,
 } from '../model'
 import { renderDocumentHtml } from '../template'
@@ -48,6 +48,9 @@ function DraftEditor({ doc: initial, data, folder, busy, run, setError, onClose,
   const [confirmDelete, setConfirmDelete] = useState(false)
   const s = data.settings
   const customer = data.customers.find(c => c.id === doc.customerId)
+  const orderer = doc.ordererId ? data.customers.find(c => c.id === doc.ordererId) : undefined
+  const refs = doc.references ?? []
+  const setRefs = (next: DocReference[]): void => update({ references: next.length ? next : undefined })
   const totals = computeTotals(doc.items, s.smallBusiness)
   const issues = useMemo(() => validateForIssue(doc, customer, s), [doc, customer, s])
   const errors = issues.filter(i => i.level === 'error')
@@ -118,14 +121,22 @@ function DraftEditor({ doc: initial, data, folder, busy, run, setError, onClose,
           )}
           {customer && (
             <div className="inv-address">
-              {[customer.contactPerson, customer.street, `${customer.zip} ${customer.city}`, customer.email].filter(Boolean).map((l, i) => <div key={i}>{l}</div>)}
+              {[...addressLines(customer).slice(1), customer.email].filter(Boolean).map((l, i) => <div key={i}>{l}</div>)}
               {customer.leitwegId && <div className="inv-muted">Leitweg-ID {customer.leitwegId}</div>}
             </div>
           )}
-          <label className="inv-field">
-            <span>Ihr Zeichen / Bestellnummer <em>optional</em></span>
-            <input value={doc.buyerReference ?? ''} onChange={e => update({ buyerReference: e.target.value || undefined })} />
-          </label>
+          {data.customers.length > 1 && (
+            <label className="inv-field">
+              <span>Auftraggeber <em>nur wenn ein anderer bestellt hat, als die Rechnung erhält</em></span>
+              <select value={doc.ordererId ?? ''} onChange={e => update({ ordererId: e.target.value || undefined })}>
+                <option value="">— derselbe wie der Empfänger —</option>
+                {data.customers.filter(c => c.id !== doc.customerId).map(c => <option key={c.id} value={c.id}>{c.name} ({c.number})</option>)}
+              </select>
+            </label>
+          )}
+          {orderer && orderer.id !== doc.customerId && (
+            <div className="inv-address inv-muted">Steht unter der Überschrift: Auftraggeber: {addressLines(orderer).join(', ')}</div>
+          )}
         </section>
 
         <section className="inv-card">
@@ -144,6 +155,29 @@ function DraftEditor({ doc: initial, data, folder, busy, run, setError, onClose,
           </div>
         </section>
       </div>
+
+      <section className="inv-card">
+        <h3>Betreff und Angaben im Kopf</h3>
+        <label className="inv-field">
+          <span>Betreff <em>optional, steht fett unter der Überschrift, z. B. Programm oder Projekt</em></span>
+          <input value={doc.subject ?? ''} onChange={e => update({ subject: e.target.value || undefined })} />
+        </label>
+        <label className="inv-field">
+          <span>Ihr Zeichen / Bestellnummer <em>optional</em></span>
+          <input value={doc.buyerReference ?? ''} onChange={e => update({ buyerReference: e.target.value || undefined })} />
+        </label>
+        <div className="inv-field">
+          <span>Weitere Angaben <em>optional, erscheinen neben Nummer und Datum, z. B. Akkreditierungs-Nr., Kostenstelle, Vertrags-Nr.</em></span>
+          {refs.map((r, i) => (
+            <div className="inv-ref-row" key={i}>
+              <input placeholder="Bezeichnung" aria-label="Bezeichnung" value={r.label} onChange={e => setRefs(refs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+              <input placeholder="Wert" aria-label="Wert" value={r.value} onChange={e => setRefs(refs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+              <button className="inv-icon" title="Entfernen" onClick={() => setRefs(refs.filter((_, j) => j !== i))}>×</button>
+            </div>
+          ))}
+          <div><button className="inv-btn" onClick={() => setRefs([...refs, { label: '', value: '' }])}>+ Angabe</button></div>
+        </div>
+      </section>
 
       <section className="inv-card">
         <h3>Positionen</h3>
@@ -290,7 +324,7 @@ function ItemRow({ item, showTax, onChange, onRemove, onUp, onDown }: {
       </tr>
       <tr className="inv-item-sub">
         <td colSpan={showTax ? 7 : 6}>
-          <textarea rows={1} placeholder="Beschreibung (optional), z. B. Inhalte, Termin, Ort" value={item.description ?? ''}
+          <textarea rows={Math.min(8, Math.max(1, (item.description ?? '').split('\n').length))} placeholder="Beschreibung (optional), z. B. Inhalte, Termin, Ort" value={item.description ?? ''}
             onChange={e => onChange({ description: e.target.value || undefined })} />
           {showTax && item.taxCategory === 'E' && (
             <input className="inv-exempt" placeholder="Hinweis auf die Steuerbefreiung (Pflicht)" value={item.exemptionReason ?? ''}
@@ -305,8 +339,9 @@ function ItemRow({ item, showTax, onChange, onRemove, onUp, onDown }: {
 function Preview({ doc, data }: { doc: BusinessDoc; data: InvoiceData }): React.ReactElement {
   const [open, setOpen] = useState(false)
   const customer = doc.customer ?? data.customers.find(c => c.id === doc.customerId)
+  const orderer = doc.orderer ?? data.customers.find(c => c.id === doc.ordererId)
   const logo = useLogo()
-  const html = useMemo(() => (open ? renderDocumentHtml(doc, customer, data.settings, logo) : ''), [open, doc, customer, data.settings, logo])
+  const html = useMemo(() => (open ? renderDocumentHtml(doc, customer, data.settings, logo, orderer) : ''), [open, doc, customer, orderer, data.settings, logo])
   return (
     <section className="inv-card">
       <button className="inv-link" onClick={() => setOpen(o => !o)}>{open ? 'Vorschau ausblenden' : 'Vorschau anzeigen'}</button>
@@ -347,6 +382,16 @@ function IssuedView({ doc, data, folder, busy, run, setError, onOpen, onClose }:
     if (res !== 'opened') setError(`Das PDF ließ sich nicht öffnen (${doc.pdfPath}).`)
   }
 
+  const duplicate = async (): Promise<void> => {
+    try {
+      const res = await api.duplicate(folder, doc.id)
+      await run(async () => res.data)
+      onOpen(res.newId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
   const fromQuote = async (): Promise<void> => {
     try {
       const res = await api.fromQuote(folder, doc.id)
@@ -370,6 +415,9 @@ function IssuedView({ doc, data, folder, busy, run, setError, onOpen, onClose }:
           {mailBusy ? 'Bereite Mail vor …' : 'Per Mail senden'}
         </button>
         <button className="inv-btn" disabled={!doc.pdfPath} onClick={() => void openPdf()}>PDF öffnen</button>
+        {doc.kind !== 'cancellation' && (
+          <button className="inv-btn" disabled={busy} title="Neuer Entwurf mit demselben Empfänger, Betreff, Angaben und Positionen" onClick={() => void duplicate()}>Als neuen Entwurf kopieren</button>
+        )}
 
         {doc.kind === 'invoice' && doc.status === 'issued' && <button className="inv-btn" disabled={busy} onClick={() => void run(() => api.setStatus(folder, doc.id, 'paid'))}>Als bezahlt markieren</button>}
         {doc.kind === 'invoice' && doc.status === 'paid' && <button className="inv-btn" disabled={busy} onClick={() => void run(() => api.setStatus(folder, doc.id, 'issued'))}>Wieder auf offen</button>}
@@ -409,7 +457,7 @@ function IssuedView({ doc, data, folder, busy, run, setError, onOpen, onClose }:
         {doc.paidAt ? ` · bezahlt am ${new Date(doc.paidAt).toLocaleDateString('de-DE')}` : ''}
         {doc.pdfPath ? ` · ${doc.pdfPath}` : ''}
       </p>
-      <iframe className="inv-preview tall" sandbox="" srcDoc={renderDocumentHtml(doc, doc.customer, data.settings, logo)} title="Beleg" />
+      <iframe className="inv-preview tall" sandbox="" srcDoc={renderDocumentHtml(doc, doc.customer, data.settings, logo, doc.orderer)} title="Beleg" />
     </div>
   )
 }

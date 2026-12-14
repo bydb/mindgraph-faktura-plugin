@@ -7,7 +7,7 @@
 
 import {
   type BusinessDoc, type Customer, type InvoiceData, type Product, type SellerSettings,
-  DEFAULT_SETTINGS, buildCancellation, buildInvoiceFromQuote, nextCustomerNumber, nextNumber, todayIso,
+  DEFAULT_SETTINGS, buildCancellation, buildDuplicate, buildInvoiceFromQuote, nextCustomerNumber, nextNumber, todayIso,
   validateForIssue,
 } from './model'
 
@@ -41,7 +41,7 @@ export function upsertCustomer(data: InvoiceData, c: Customer): InvoiceData {
 }
 
 export function deleteCustomer(data: InvoiceData, id: string): InvoiceData {
-  if (data.docs.some(d => d.customerId === id)) fail('Für diesen Kunden gibt es Belege, er kann nicht gelöscht werden.')
+  if (data.docs.some(d => d.customerId === id || d.ordererId === id)) fail('Für diesen Kunden gibt es Belege, er kann nicht gelöscht werden.')
   return { ...data, customers: data.customers.filter(c => c.id !== id) }
 }
 
@@ -66,7 +66,7 @@ export function saveDraft(data: InvoiceData, doc: BusinessDoc): InvoiceData {
   const existing = data.docs.find(d => d.id === doc.id)
   if (existing && existing.status !== 'draft') fail('Dieser Beleg ist festgeschrieben und kann nicht mehr geändert werden.')
   // Felder, die nur das Festschreiben setzt, nimmt ein Entwurf nie an.
-  const clean: BusinessDoc = { ...doc, status: 'draft', number: undefined, customer: undefined, seller: undefined, issuedAt: undefined, paidAt: undefined, pdfPath: undefined }
+  const clean: BusinessDoc = { ...doc, status: 'draft', number: undefined, customer: undefined, orderer: undefined, seller: undefined, issuedAt: undefined, paidAt: undefined, pdfPath: undefined }
   const docs = existing ? data.docs.map(d => (d.id === doc.id ? clean : d)) : [...data.docs, clean]
   return { ...data, docs }
 }
@@ -87,12 +87,16 @@ export function issueDoc(data: InvoiceData, id: string, now: Date = new Date()):
   const customer = data.customers.find(c => c.id === doc.customerId)
   const errors = validateForIssue(doc, customer, data.settings).filter(i => i.level === 'error')
   if (errors.length) fail(errors.map(e => e.message).join('\n'))
+  const orderer = doc.ordererId && doc.ordererId !== doc.customerId ? data.customers.find(c => c.id === doc.ordererId) : undefined
+  if (doc.ordererId && doc.ordererId !== doc.customerId && !orderer) fail('Der gewählte Auftraggeber ist nicht mehr unter den Kunden.')
   const year = parseInt(doc.date.slice(0, 4), 10)
   const issued: BusinessDoc = {
     ...doc,
     status: 'issued',
     number: nextNumber(data.docs, doc.kind, year, data.settings),
     customer: { ...customer! },
+    orderer: orderer ? { ...orderer } : undefined,
+    references: doc.references?.filter(r => r.label.trim() && r.value.trim()),
     seller: { ...data.settings },
     issuedAt: now.toISOString(),
   }
@@ -141,4 +145,10 @@ export function createInvoiceFromQuote(data: InvoiceData, id: string, newId: str
   const quote = findDoc(data, id)
   if (quote.kind !== 'quote' || quote.status === 'draft') fail('Nur verschickte Angebote lassen sich abrechnen.')
   return { ...data, docs: [...data.docs, buildInvoiceFromQuote(quote, newId, todayIso(now), data.settings)] }
+}
+
+/** Neuer Entwurf aus einem vorhandenen Beleg (auch aus einem festgeschriebenen — der bleibt unberührt). */
+export function duplicateDoc(data: InvoiceData, id: string, newId: string, now: Date = new Date()): InvoiceData {
+  const doc = findDoc(data, id)
+  return { ...data, docs: [...data.docs, buildDuplicate(doc, newId, todayIso(now), data.settings)] }
 }

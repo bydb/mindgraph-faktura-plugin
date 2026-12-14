@@ -109,7 +109,7 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
 
   const writePdf = async (folder: string, data: InvoiceData, doc: BusinessDoc): Promise<string> => {
     const logo = await readLogo(folder, (doc.seller ?? data.settings).logoFile)
-    const bytes = await host.pdf.htmlToPdf(renderDocumentHtml(doc, doc.customer, data.settings, logo))
+    const bytes = await host.pdf.htmlToPdf(renderDocumentHtml(doc, doc.customer, data.settings, logo, doc.orderer))
     let rel = pdfRelPath(doc, doc.customer, folder)
     // Nie ein vorhandenes PDF überschreiben (z.B. von Hand angelegte Datei gleichen Namens).
     for (let n = 2; await host.vault.exists(rel); n++) rel = rel.replace(/( \(\d+\))?\.pdf$/, ` (${n}).pdf`)
@@ -154,6 +154,11 @@ export default definePluginMain({ id: PLUGIN_ID }, ({ host, actions }) => {
   actions.register(A('fromQuote'), async (p) => {
     const newId = globalThis.crypto.randomUUID()
     const data = await mutate(p, d => store.createInvoiceFromQuote(d, (p as { id: string }).id, newId))
+    return { data, newId }
+  })
+  actions.register(A('duplicate'), async (p) => {
+    const newId = globalThis.crypto.randomUUID()
+    const data = await mutate(p, d => store.duplicateDoc(d, (p as { id: string }).id, newId))
     return { data, newId }
   })
   actions.register(A('setLogo'), (p) => {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   type BusinessDoc, type Customer, type LineItem, DEFAULT_SETTINGS,
-  addDays, buildCancellation, buildInvoiceFromQuote, computeTotals, fillPlaceholders, formatMoney,
+  addDays, addressLines, buildCancellation, buildDuplicate, buildInvoiceFromQuote, computeTotals, fillPlaceholders, formatMoney,
   detectLogoMime, isLogoFileName, logoFileName,
   nextCustomerNumber, nextNumber, parseMoney, parseQuantity, pdfRelPath, validateForIssue,
 } from './model'
@@ -207,5 +207,47 @@ describe('Firmenlogo', () => {
     for (const bad of ['data:image/png;base64,abc" onerror="x', 'https://example.org/logo.png', 'data:text/html;base64,PGI+', 'javascript:alert(1)']) {
       expect(renderDocumentHtml(doc(), customer, seller, bad)).not.toContain('class="logo"')
     }
+  })
+})
+
+describe('Zentrale Rechnungsstelle mit abweichendem Auftraggeber', () => {
+  const stelle: Customer = {
+    id: 'c2', number: 'KD-0002', type: 'public', name: 'Zentrale Rechnungsstelle Musterau',
+    addressExtra: '– Scan-Stelle –\nBuchungskreis 1000\n\nDienststelle 2000', street: '', zip: '12345', city: 'Musterau', country: 'DE',
+  }
+  const head = { subject: 'Programm Beispiel', references: [{ label: 'Akkreditierungs-Nr.', value: '0123' }, { label: '', value: 'leer' }], ordererId: 'c1' }
+
+  it('Zusatzzeilen stehen zwischen Name und Ort, leere Zeilen fallen weg', () => {
+    expect(addressLines(stelle)).toEqual(['Zentrale Rechnungsstelle Musterau', '– Scan-Stelle –', 'Buchungskreis 1000', 'Dienststelle 2000', '12345 Musterau'])
+  })
+  it('ohne Straße gültig, wenn Zusatzzeilen die Anschrift tragen — sonst nicht', () => {
+    expect(validateForIssue(doc({ customerId: 'c2' }), stelle, seller).filter(i => i.level === 'error')).toEqual([])
+    expect(validateForIssue(doc({ customerId: 'c2' }), { ...stelle, addressExtra: undefined }, seller).some(i => i.message.includes('Anschrift des Kunden'))).toBe(true)
+  })
+  it('Vorlage zeigt Betreff, Zusatzangabe und Auftraggeber', () => {
+    const html = renderDocumentHtml(doc({ customerId: 'c2', ...head }), stelle, seller, undefined, { ...customer, contactPerson: 'Erika <b>' })
+    expect(html).toContain('<div class="subject">Programm Beispiel</div>')
+    expect(html).toContain('<td>Akkreditierungs-Nr.</td><td>0123</td>')
+    expect(html).not.toContain('leer')
+    expect(html).toContain('Auftraggeber: Beispiel GmbH, z. Hd. Erika &lt;b&gt;, Straße 2, 60311 Frankfurt')
+    expect(html).toContain('Buchungskreis 1000<br>Dienststelle 2000<br>12345 Musterau')
+  })
+  it('kein Auftraggeber-Hinweis, wenn er der Empfänger ist oder fehlt', () => {
+    expect(renderDocumentHtml(doc({ ordererId: 'c1' }), customer, seller, undefined, customer)).not.toContain('Auftraggeber:')
+    expect(renderDocumentHtml(doc(), customer, seller)).not.toContain('class="head-sub"')
+  })
+  it('Kopie: neuer Entwurf ohne Nummer und Leistungsdatum, Kopf und Positionen bleiben', () => {
+    const issued = doc({ ...head, status: 'issued', number: 'RE-2026-0001', customer, pdfPath: 'x.pdf', dueDate: '2026-11-29' })
+    const copy = buildDuplicate(issued, 'd2', '2026-12-01', seller)
+    expect(copy).toMatchObject({ id: 'd2', status: 'draft', kind: 'invoice', date: '2026-12-01', dueDate: '2026-12-15', subject: 'Programm Beispiel', ordererId: 'c1' })
+    expect(copy.number).toBeUndefined()
+    expect(copy.serviceFrom).toBeUndefined()
+    expect(copy.pdfPath).toBeUndefined()
+    expect(copy.items).toEqual(issued.items)
+    expect(copy.references).not.toBe(issued.references)
+  })
+  it('Storno und Rechnung aus Angebot nehmen Betreff, Angaben und Auftraggeber mit', () => {
+    expect(buildCancellation(doc({ ...head, number: 'RE-2026-0001' }), 'x', '2026-12-01')).toMatchObject({ subject: 'Programm Beispiel', ordererId: 'c1' })
+    expect(buildInvoiceFromQuote(doc({ ...head, kind: 'quote', number: 'AN-2026-0001' }), 'x', '2026-12-01', seller).references?.[0].value).toBe('0123')
   })
 })

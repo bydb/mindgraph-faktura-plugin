@@ -1,7 +1,7 @@
 {
   "manifestVersion": 2,
   "id": "mindgraph-faktura",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "label": "Faktura",
   "description": "Kunden, Leistungen, Angebote und Rechnungen als PDF im Vault. Kundenanschriften per Websuche (Impressum) oder aus eingefügtem Text. Versand über den Mail-Client von MindGraph.",
   "category": "business",
@@ -354,6 +354,35 @@
     {
       "id": "mindgraph-faktura.fromQuote",
       "label": "Rechnung aus Angebot",
+      "requiredCapabilities": [
+        "vault.read",
+        "vault.write"
+      ],
+      "isWrite": true,
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "folder",
+          "id"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "mindgraph-faktura.duplicate",
+      "label": "Beleg als neuen Entwurf kopieren",
       "requiredCapabilities": [
         "vault.read",
         "vault.write"

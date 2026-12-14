@@ -17,6 +17,9 @@ export interface Customer {
   type: CustomerType
   name: string
   contactPerson?: string
+  /** Zusatzzeilen im Anschriftfeld zwischen Name und Straße, eine je Zeile
+   *  (Abteilung, Buchungskreis, Dienststelle …). Mit ihnen darf die Straße fehlen (Großkunden-PLZ). */
+  addressExtra?: string
   street: string
   zip: string
   city: string
@@ -152,10 +155,23 @@ export interface BusinessDoc {
   refersToId?: string
   /** Bestellnummer / Zeichen des Kunden (XRechnung BT-13 / BT-10). */
   buyerReference?: string
+  /** Betreffzeile unter der Überschrift, z.B. Programm oder Projekt. */
+  subject?: string
+  /** Weitere Angaben im Kopf neben Nummer und Datum (Akkreditierungs-Nr., Kostenstelle, Vertrags-Nr. …). */
+  references?: DocReference[]
+  /** Auftraggeber, wenn er nicht der Rechnungsempfänger ist (z.B. Schule bestellt, zentrale Stelle zahlt). */
+  ordererId?: string
+  /** Kopie beim Festschreiben. */
+  orderer?: Customer
   pdfPath?: string
   createdAt: string
   issuedAt?: string
   paidAt?: string
+}
+
+export interface DocReference {
+  label: string
+  value: string
 }
 
 export interface InvoiceData {
@@ -375,7 +391,8 @@ export function validateForIssue(doc: BusinessDoc, customer: Customer | undefine
     err('Kein Kunde gewählt.')
   } else {
     if (!customer.name.trim()) err('Name des Kunden fehlt.')
-    if (!customer.street.trim() || !customer.zip.trim() || !customer.city.trim()) err('Anschrift des Kunden ist unvollständig.')
+    // Großkunden-PLZ (zentrale Rechnungsstellen) haben keine Straße — dann tragen die Zusatzzeilen die Anschrift.
+    if ((!customer.street.trim() && !customer.addressExtra?.trim()) || !customer.zip.trim() || !customer.city.trim()) err('Anschrift des Kunden ist unvollständig.')
     if (customer.type === 'public' && !customer.leitwegId?.trim() && doc.kind !== 'quote') {
       warn('Öffentliche Auftraggeber verlangen meist eine Leitweg-ID und eine XRechnung.')
     }
@@ -426,6 +443,52 @@ export function isOverdue(doc: BusinessDoc, today: string): boolean {
   return doc.kind === 'invoice' && doc.status === 'issued' && !!doc.dueDate && doc.dueDate < today
 }
 
+/** Betreff, Zusatzangaben und Auftraggeber wandern in Folgebelege mit. */
+function carryHead(d: BusinessDoc): Pick<BusinessDoc, 'subject' | 'references' | 'ordererId'> {
+  return { subject: d.subject, references: d.references?.map(r => ({ ...r })), ordererId: d.ordererId }
+}
+
+/**
+ * Neuer Entwurf mit dem Inhalt eines vorhandenen Belegs — für wiederkehrende Rechnungen gleicher Art.
+ * Übernimmt Empfänger, Auftraggeber, Betreff, Zusatzangaben, Positionen und Texte; Datum ist heute,
+ * das Leistungsdatum bleibt leer (es ist bei jeder Rechnung ein anderes und Pflicht).
+ */
+export function buildDuplicate(original: BusinessDoc, id: string, today: string, s: SellerSettings): BusinessDoc {
+  const kind: DocKind = original.kind === 'quote' ? 'quote' : 'invoice'
+  return {
+    id,
+    kind,
+    status: 'draft',
+    customerId: original.customerId,
+    date: today,
+    dueDate: addDays(today, kind === 'quote' ? s.quoteValidityDays : s.paymentTermsDays),
+    items: original.items.map(it => ({ ...it, quantity: Math.abs(it.quantity) })),
+    intro: original.kind === 'cancellation' ? s.invoiceIntro : original.intro,
+    closing: original.kind === 'cancellation' ? s.invoiceClosing : original.closing,
+    buyerReference: original.buyerReference,
+    ...carryHead(original),
+    createdAt: new Date().toISOString(),
+  }
+}
+
+/** Zeilen des Anschriftfelds: Name, Zusatzzeilen, z. Hd., Straße, PLZ Ort, Land (nur Ausland). */
+export function addressLines(c: Customer | undefined): string[] {
+  if (!c) return []
+  return [
+    c.name,
+    ...(c.addressExtra ?? '').split('\n'),
+    c.contactPerson ? `z. Hd. ${c.contactPerson}` : '',
+    c.street,
+    `${c.zip} ${c.city}`,
+    c.country && c.country !== 'DE' ? c.country : '',
+  ].map(x => x.trim()).filter(Boolean)
+}
+
+/** Auftraggeber in einer Zeile: „Name, z. Hd. …, Straße, PLZ Ort“. */
+export function ordererLine(c: Customer | undefined): string {
+  return addressLines(c).join(', ')
+}
+
 /** Stornorechnung zu einer gestellten Rechnung: gleiche Positionen mit negativer Menge. */
 export function buildCancellation(original: BusinessDoc, id: string, today: string): BusinessDoc {
   return {
@@ -442,6 +505,7 @@ export function buildCancellation(original: BusinessDoc, id: string, today: stri
     refersTo: original.number,
     refersToId: original.id,
     buyerReference: original.buyerReference,
+    ...carryHead(original),
     createdAt: new Date().toISOString(),
   }
 }
@@ -463,6 +527,7 @@ export function buildInvoiceFromQuote(quote: BusinessDoc, id: string, today: str
     refersTo: quote.number,
     refersToId: quote.id,
     buyerReference: quote.buyerReference,
+    ...carryHead(quote),
     createdAt: new Date().toISOString(),
   }
 }

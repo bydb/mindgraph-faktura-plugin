@@ -217,3 +217,7 @@
 .inv-lookup-source { font-size: 11px; color: var(--text-muted); }
 .inv-lookup-source a { color: var(--accent-color); text-decoration: none; }
 .inv-lookup-source a:hover { text-decoration: underline; }
+
+.inv-ref-row { display: flex; gap: 6px; align-items: center; }
+.inv-ref-row input:first-child { flex: 0 0 34%; }
+.inv-ref-row input { flex: 1; min-width: 0; }

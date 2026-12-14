@@ -51,6 +51,7 @@ export function makeApi(host: RendererHost) {
     setStatus: (folder: string, id: string, status: string) => call('setStatus', { folder, id, status }),
     cancel: (folder: string, id: string) => call('cancel', { folder, id }),
     fromQuote: (folder: string, id: string) => call<{ data: InvoiceData; newId: string }>('fromQuote', { folder, id }),
+    duplicate: (folder: string, id: string) => call<{ data: InvoiceData; newId: string }>('duplicate', { folder, id }),
     setLogo: (folder: string, base64: string) => call('setLogo', { folder, base64 }),
     removeLogo: (folder: string) => call('removeLogo', { folder }),
     readLogo: (folder: string) => call<{ dataUrl: string | null }>('readLogo', { folder }),

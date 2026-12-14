@@ -6,7 +6,7 @@
 
 import {
   type BusinessDoc, type Customer, type SellerSettings,
-  computeTotals, docLabel, fillPlaceholders, formatDate, formatMoney, formatQuantity, lineNet, unitFor,
+  addressLines as customerAddressLines, ordererLine, computeTotals, docLabel, fillPlaceholders, formatDate, formatMoney, formatQuantity, lineNet, unitFor,
 } from './model'
 
 export function esc(s: string | undefined | null): string {
@@ -36,11 +36,14 @@ const LOGO_DATA_URL = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/
 
 /** `logoDataUrl`: fertige data:-Adresse des Firmenlogos (Main liest die Datei, Vorschau holt sie dort ab).
  *  Alles andere als ein base64-Bild wird verworfen — die Adresse landet in einem Attribut. */
-export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | undefined, sellerIn: SellerSettings, logoDataUrl?: string): string {
+export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | undefined, sellerIn: SellerSettings, logoDataUrl?: string, ordererIn?: Customer): string {
   const logo = logoDataUrl && LOGO_DATA_URL.test(logoDataUrl) ? logoDataUrl : ''
   // Festgeschriebene Belege tragen ihre eigenen Kopien — die gelten, nicht die Stammdaten.
   const s = doc.seller ?? sellerIn
   const c = doc.customer ?? customerIn
+  // Auftraggeber nur, wenn einer gewählt ist und er nicht ohnehin der Empfänger ist.
+  const orderer = doc.ordererId && doc.ordererId !== doc.customerId ? doc.orderer ?? ordererIn : undefined
+  const subject = doc.subject?.trim() ? fillPlaceholders(doc.subject.trim(), doc, s, c) : ''
   const totals = computeTotals(doc.items, s.smallBusiness)
   const label = docLabel(doc.kind)
   const isQuote = doc.kind === 'quote'
@@ -49,10 +52,7 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
 
   const senderLine = [s.companyName, s.street, `${s.zip} ${s.city}`].filter(x => x.trim()).join(' · ')
 
-  const addressLines = c
-    ? [c.name, c.contactPerson ? `z. Hd. ${c.contactPerson}` : '', c.street, `${c.zip} ${c.city}`, c.country && c.country !== 'DE' ? c.country : '']
-        .filter(x => x && x.trim())
-    : []
+  const addressLines = customerAddressLines(c)
 
   const meta: Array<[string, string]> = []
   const numberLabel = isQuote ? 'Angebots-Nr.' : doc.kind === 'cancellation' ? 'Storno-Nr.' : 'Rechnungs-Nr.'
@@ -62,6 +62,7 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
   const period = servicePeriod(doc)
   if (period) meta.push([doc.serviceTo && doc.serviceTo !== doc.serviceFrom ? 'Leistungszeitraum' : 'Leistungsdatum', period])
   if (doc.buyerReference) meta.push(['Ihr Zeichen', doc.buyerReference])
+  for (const r of doc.references ?? []) if (r.label.trim() && r.value.trim()) meta.push([r.label.trim(), r.value.trim()])
   if (c?.leitwegId) meta.push(['Leitweg-ID', c.leitwegId])
   if (c?.vatId) meta.push(['USt-IdNr. Kunde', c.vatId])
   if (doc.refersTo) meta.push([doc.kind === 'cancellation' ? 'Zu Rechnung' : 'Zu Angebot', doc.refersTo])
@@ -118,6 +119,10 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
   .meta td { padding: 0.4mm 0 0.4mm 4mm; vertical-align: top; }
   .meta td:first-child { color: #666; padding-left: 0; }
   h1 { font-size: 15pt; margin: 4mm 0 5mm; font-weight: 600; }
+  h1.has-sub { margin-bottom: 1.5mm; }
+  .subject { font-weight: 600; margin-bottom: 1mm; }
+  .orderer { font-size: 8.5pt; color: #666; }
+  .head-sub { margin-bottom: 5mm; }
   .draft { color: #b45309; font-size: 10pt; font-weight: 500; margin-left: 3mm; }
   p { margin: 0 0 3mm; }
   table.items { width: 100%; border-collapse: collapse; margin: 4mm 0 2mm; }
@@ -148,7 +153,8 @@ export function renderDocumentHtml(doc: BusinessDoc, customerIn: Customer | unde
     </div>
     <table class="meta">${meta.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
   </div>
-  <h1>${esc(label)} ${esc(doc.number ?? '')}${draft ? '<span class="draft">Entwurf</span>' : ''}</h1>
+  <h1${subject || orderer ? ' class="has-sub"' : ''}>${esc(label)} ${esc(doc.number ?? '')}${draft ? '<span class="draft">Entwurf</span>' : ''}</h1>
+  ${subject || orderer ? `<div class="head-sub">${subject ? `<div class="subject">${esc(subject)}</div>` : ''}${orderer ? `<div class="orderer">Auftraggeber: ${esc(ordererLine(orderer))}</div>` : ''}</div>` : ''}
   <p>${esc(greeting)}</p>
   ${intro ? `<p>${nl2br(intro)}</p>` : ''}
   <table class="items">

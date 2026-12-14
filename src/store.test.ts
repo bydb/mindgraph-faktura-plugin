@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { type BusinessDoc, type InvoiceData, DEFAULT_SETTINGS, emptyData } from './model'
 import {
-  InvoiceRuleError, createCancellation, createInvoiceFromQuote, deleteCustomer, deleteDraft, issueDoc,
+  InvoiceRuleError, createCancellation, createInvoiceFromQuote, deleteCustomer, deleteDraft, duplicateDoc, issueDoc,
   normalizeData, saveDraft, setStatus, upsertCustomer,
 } from './store'
 
@@ -85,5 +85,30 @@ describe('Belegverwaltung', () => {
     expect(d.customers).toEqual([])
     expect(d.settings.companyName).toBe('X')
     expect(d.settings.invoicePrefix).toBe('RE')
+  })
+})
+
+describe('Auftraggeber und Kopie', () => {
+  const withOrderer = (): InvoiceData => {
+    let d = upsertCustomer(base(), { id: 'c2', number: '', type: 'public', name: 'Schule Musterau', street: 'Weg 2', zip: '2', city: 'Y', country: 'DE' })
+    d = saveDraft(d, draft({ ordererId: 'c2', orderer: { id: 'x' } as never, references: [{ label: 'Kostenstelle', value: '42' }, { label: 'leer', value: ' ' }] }))
+    return d
+  }
+  it('Festschreiben kopiert den Auftraggeber und wirft leere Angaben weg; ein Entwurf schmuggelt keine Kopie', () => {
+    const d = withOrderer()
+    expect(d.docs[0].orderer).toBeUndefined()
+    const { doc } = issueDoc(d, 'd1', now)
+    expect(doc.orderer?.name).toBe('Schule Musterau')
+    expect(doc.references).toEqual([{ label: 'Kostenstelle', value: '42' }])
+  })
+  it('ein Auftraggeber mit Belegen ist nicht löschbar', () => {
+    expect(() => deleteCustomer(withOrderer(), 'c2')).toThrow(InvoiceRuleError)
+  })
+  it('Kopie eines festgeschriebenen Belegs lässt das Original unverändert', () => {
+    const issued = issueDoc(withOrderer(), 'd1', now).data
+    const d = duplicateDoc(issued, 'd1', 'd2', now)
+    expect(d.docs[0]).toEqual(issued.docs[0])
+    expect(d.docs[1]).toMatchObject({ id: 'd2', status: 'draft', ordererId: 'c2' })
+    expect(d.docs[1].number).toBeUndefined()
   })
 })

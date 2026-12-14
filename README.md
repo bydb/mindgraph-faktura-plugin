@@ -8,6 +8,7 @@ Kunden, Leistungen, Angebote und Rechnungen direkt in MindGraph Notes. Rechnunge
 - **Kundendaten suchen**: Name eingeben, die Anschrift kommt aus OpenStreetMap; oder Impressum, Signatur oder Briefkopf einfügen, die lokale KI trägt Name, Anschrift, Mail, Telefon und USt-IdNr. ein. Übernommen wird nur, was in der Quelle steht. Gespeichert wird erst nach Prüfung
 - **Leistungen**: z. B. Beratung je Stunde oder Schulung je Tag, mit 19 %, 7 % oder steuerfrei samt Hinweistext
 - **Angebote → Rechnungen**: fortlaufende Nummern je Jahr (`RE-2026-0001`, `AN-2026-0001`), Rechnung aus Angebot per Klick
+- **Zentrale Rechnungsstellen**: Zusatzzeilen in der Anschrift (Buchungskreis, Dienststelle), abweichender Auftraggeber, Betreff und freie Angaben im Kopf (z. B. Akkreditierungs-Nr.); ein Beleg lässt sich als neuer Entwurf kopieren
 - **Festschreiben**: Pflichtangaben nach § 14 UStG werden vorher geprüft; danach ist der Beleg gesperrt. Korrektur nur per Stornorechnung
 - **PDF** nach DIN 5008 (Fensterkuvert), Kleinunternehmer-Hinweis nach § 19 UStG
 - **Übersicht**: offene und überfällige Rechnungen, Jahresumsatz, Status bezahlt

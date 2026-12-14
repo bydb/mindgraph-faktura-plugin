@@ -55,7 +55,12 @@ export function CustomersPane({ data, folder, busy, run }: PaneProps): React.Rea
           {lookupNote && <p className="inv-lookup-applied" role="status">{lookupNote}</p>}
           <Field label={edit.type === 'person' ? 'Name' : 'Firma / Behörde / Schule'}><input value={edit.name} onChange={e => set({ name: e.target.value })} autoFocus /></Field>
           <Field label="Ansprechpartner" hint="optional, erscheint als „z. Hd.“ und in der Anrede"><input value={edit.contactPerson ?? ''} onChange={e => set({ contactPerson: e.target.value || undefined })} /></Field>
-          <Field label="Straße und Hausnummer"><input value={edit.street} onChange={e => set({ street: e.target.value })} /></Field>
+          {edit.type !== 'person' && (
+            <Field label="Zusatzzeilen der Anschrift" hint="optional, eine je Zeile: Abteilung, Buchungskreis, Dienststelle … stehen unter dem Namen">
+              <textarea rows={Math.max(2, (edit.addressExtra ?? '').split('\n').length)} value={edit.addressExtra ?? ''} onChange={e => set({ addressExtra: e.target.value || undefined })} />
+            </Field>
+          )}
+          <Field label="Straße und Hausnummer" hint={edit.addressExtra?.trim() ? 'darf leer bleiben, wenn die Stelle eine eigene Postleitzahl hat' : undefined}><input value={edit.street} onChange={e => set({ street: e.target.value })} /></Field>
           <div className="inv-row">
             <Field label="PLZ"><input value={edit.zip} onChange={e => set({ zip: e.target.value })} /></Field>
             <Field label="Ort"><input value={edit.city} onChange={e => set({ city: e.target.value })} /></Field>
